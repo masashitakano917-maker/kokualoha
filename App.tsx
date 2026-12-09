@@ -1,5 +1,6 @@
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import ContactVerification from './ContactVerification';
 import { ja as t } from './translations';
 
 
@@ -7,6 +8,14 @@ const App: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitSuccess, setIsSubmitSuccess] = useState(false);
+  const [manualConfirmed, setManualConfirmed] = useState(false);
+  const [contactError, setContactError] = useState('');
+  const [verificationError, setVerificationError] = useState('');
+  const [verificationReady, setVerificationReady] = useState(false);
+  const [token, setToken] = useState('');
+  const [resetCount, setResetCount] = useState(0);
+  const sending = useRef(false);
+  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 
   useEffect(() => {
     const observer = new IntersectionObserver((entries) => {
@@ -18,26 +27,52 @@ const App: React.FC = () => {
 
   const handleContactSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (sending.current) return;
+    if (!manualConfirmed) {
+      setContactError('「私はロボットではありません」にチェックを入れてください。');
+      return;
+    }
+    if (!token) {
+      setContactError('確認が完了してから、もう一度送信してください。');
+      return;
+    }
+
+    const form = e.currentTarget;
+    sending.current = true;
     setIsSubmitting(true);
-
-    const GAS_URL = 'https://script.google.com/macros/s/AKfycby8OPSeTxlJUNqlxotg1KZZNwRkDr7jR4DC-_I2x3K3jiLeB-kSh9iLzID8K5wWX4Fz/exec';
-
-    const formData = new FormData(e.currentTarget);
-    const data = Object.fromEntries(formData);
+    setContactError('');
+    const data = Object.fromEntries(new FormData(form));
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 25_000);
 
     try {
-      await fetch(GAS_URL, {
+      const response = await fetch('/api/contact', {
         method: 'POST',
-        mode: 'no-cors',
-        body: JSON.stringify(data)
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, manualConfirmed, token }),
+        signal: controller.signal,
       });
-
+      const result = await response.json();
+      if (!response.ok || result.success !== true) {
+        if (result.code === 'verification_failed') {
+          setContactError('送信時の確認が完了しませんでした。再度お試しください。');
+        } else if (result.code === 'invalid_input') {
+          setContactError('入力内容をご確認ください。');
+        } else {
+          setContactError('受付を確認できませんでした。下記のメールアドレスに直接ご連絡ください。');
+        }
+        return;
+      }
+      form.reset();
+      setManualConfirmed(false);
       setIsSubmitSuccess(true);
-      (e.target as HTMLFormElement).reset();
-    } catch (error) {
-      console.error('Submission error:', error);
-      alert('送信中にエラーが発生しました。お手数ですが islandmakana@gmail.com まで直接ご連絡いただけますと幸いです。');
+    } catch {
+      setContactError('受付を確認できませんでした。下記のメールアドレスに直接ご連絡ください。');
     } finally {
+      window.clearTimeout(timeout);
+      setToken('');
+      setResetCount(count => count + 1);
+      sending.current = false;
       setIsSubmitting(false);
     }
   };
@@ -261,7 +296,11 @@ const App: React.FC = () => {
                 自動返信メールが届いておりますので、あわせてご確認ください。
               </p>
               <button
-                onClick={() => setIsSubmitSuccess(false)}
+                onClick={() => {
+                  setVerificationError('');
+                  setVerificationReady(false);
+                  setIsSubmitSuccess(false);
+                }}
                 className="gold-text font-medium border-b border-[#d4af37] pb-1 hover:opacity-70 transition-opacity duration-300"
               >
                 フォームに戻る
@@ -269,12 +308,40 @@ const App: React.FC = () => {
             </div>
           ) : (
             <form className="grid grid-cols-1 md:grid-cols-2 gap-5 text-left" onSubmit={handleContactSubmit}>
-              <input name="name" type="text" placeholder={t.contact_name} className="bg-[#131415] border border-[#d4af3715] rounded-xl px-6 py-5 focus:border-[#d4af3766] outline-none transition-all duration-300 text-sm text-[#e6e4df]" required />
-              <input name="email" type="email" placeholder={t.contact_email} className="bg-[#131415] border border-[#d4af3715] rounded-xl px-6 py-5 focus:border-[#d4af3766] outline-none transition-all duration-300 text-sm text-[#e6e4df]" required />
-              <input name="phone" type="tel" placeholder={t.contact_phone} className="bg-[#131415] md:col-span-2 border border-[#d4af3715] rounded-xl px-6 py-5 focus:border-[#d4af3766] outline-none transition-all duration-300 text-sm text-[#e6e4df]" />
-              <textarea name="message" rows={6} placeholder={t.contact_message} className="bg-[#131415] md:col-span-2 border border-[#d4af3715] rounded-xl px-6 py-5 focus:border-[#d4af3766] outline-none transition-all duration-300 resize-none text-sm text-[#e6e4df]" required />
-              <div className="md:col-span-2 flex justify-center pt-8">
-                <button type="submit" disabled={isSubmitting} className="w-full sm:w-auto px-16 py-5 gold-btn text-[#0b0b0c] font-bold rounded-xl hover:scale-[1.02] transition-transform duration-300 shadow-lg shadow-[#d4af3715] disabled:opacity-50 text-sm tracking-wider">
+              <input name="name" type="text" maxLength={100} autoComplete="name" placeholder={t.contact_name} className="bg-[#131415] border border-[#d4af3715] rounded-xl px-6 py-5 focus:border-[#d4af3766] outline-none transition-all duration-300 text-sm text-[#e6e4df]" required />
+              <input name="email" type="email" maxLength={254} autoComplete="email" placeholder={t.contact_email} className="bg-[#131415] border border-[#d4af3715] rounded-xl px-6 py-5 focus:border-[#d4af3766] outline-none transition-all duration-300 text-sm text-[#e6e4df]" required />
+              <input name="phone" type="tel" maxLength={50} autoComplete="tel" placeholder={t.contact_phone} className="bg-[#131415] md:col-span-2 border border-[#d4af3715] rounded-xl px-6 py-5 focus:border-[#d4af3766] outline-none transition-all duration-300 text-sm text-[#e6e4df]" />
+              <textarea name="message" rows={6} maxLength={5000} placeholder={t.contact_message} className="bg-[#131415] md:col-span-2 border border-[#d4af3715] rounded-xl px-6 py-5 focus:border-[#d4af3766] outline-none transition-all duration-300 resize-none text-sm text-[#e6e4df]" required />
+              <label className="md:col-span-2 flex w-fit items-start gap-3 rounded-xl border border-[#d4af3733] bg-[#131415] px-5 py-4 text-sm text-[#e6e4df] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={manualConfirmed}
+                  onChange={event => setManualConfirmed(event.currentTarget.checked)}
+                  required
+                  className="h-5 w-5 shrink-0 accent-[#d4af37]"
+                />
+                <span>私はロボットではありません</span>
+              </label>
+              <ContactVerification
+                siteKey={siteKey}
+                resetCount={resetCount}
+                onToken={setToken}
+                onReady={setVerificationReady}
+                onError={setVerificationError}
+              />
+              {(contactError || verificationError || !siteKey) && (
+                <p role="alert" className="md:col-span-2 text-sm text-[#e6e4df]">
+                  {contactError || verificationError || 'フォームを一時的にご利用いただけません。メールでご連絡ください。'}
+                </p>
+              )}
+              <p className="md:col-span-2 text-center text-xs text-[#e6e4df]/70">
+                フォームが利用できない場合： <a className="underline" href="mailto:islandmakana@gmail.com">islandmakana@gmail.com</a>
+              </p>
+              <div className="md:col-span-2 flex flex-col items-center gap-3 pt-3">
+                {siteKey && !verificationError && (!verificationReady || !token) && !isSubmitting && (
+                  <p role="status" className="text-xs text-[#e6e4df]/70">送信の確認を行っています。</p>
+                )}
+                <button type="submit" disabled={isSubmitting || !siteKey || !manualConfirmed || !token} className="w-full sm:w-auto px-16 py-5 gold-btn text-[#0b0b0c] font-bold rounded-xl hover:scale-[1.02] transition-transform duration-300 shadow-lg shadow-[#d4af3715] disabled:opacity-50 text-sm tracking-wider">
                   {isSubmitting ? '送信中...' : t.contact_send}
                 </button>
               </div>
