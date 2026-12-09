@@ -78,14 +78,14 @@ export default function ContactVerification({ siteKey, resetCount, onToken, onRe
           'timeout-callback': () => onToken(''),
           'error-callback': () => {
             onToken('');
-            onError('確認を完了できませんでした。時間をおくか、下記のメールアドレスに直接ご連絡ください。');
+            onError('確認を完了できませんでした。時間をおいて再度お試しください。');
           },
         });
         if (!id) throw new Error('Turnstile widget not rendered');
         widget.current = { api, id };
         onReady(true);
       } catch {
-        if (active) onError('確認を読み込めませんでした。下記のメールアドレスに直接ご連絡ください。');
+        if (active) onError('確認を読み込めませんでした。時間をおいて再度お試しください。');
       }
     };
 

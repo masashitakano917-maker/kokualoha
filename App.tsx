@@ -59,7 +59,7 @@ const App: React.FC = () => {
         } else if (result.code === 'invalid_input') {
           setContactError('入力内容をご確認ください。');
         } else {
-          setContactError('受付を確認できませんでした。下記のメールアドレスに直接ご連絡ください。');
+          setContactError('受付を確認できませんでした。しばらく待っても自動返信が届かない場合は、再度お試しください。');
         }
         return;
       }
@@ -67,7 +67,7 @@ const App: React.FC = () => {
       setManualConfirmed(false);
       setIsSubmitSuccess(true);
     } catch {
-      setContactError('受付を確認できませんでした。下記のメールアドレスに直接ご連絡ください。');
+      setContactError('受付を確認できませんでした。しばらく待っても自動返信が届かない場合は、再度お試しください。');
     } finally {
       window.clearTimeout(timeout);
       setToken('');
@@ -331,12 +331,9 @@ const App: React.FC = () => {
               />
               {(contactError || verificationError || !siteKey) && (
                 <p role="alert" className="md:col-span-2 text-sm text-[#e6e4df]">
-                  {contactError || verificationError || 'フォームを一時的にご利用いただけません。メールでご連絡ください。'}
+                  {contactError || verificationError || 'フォームを一時的にご利用いただけません。時間をおいて再度お試しください。'}
                 </p>
               )}
-              <p className="md:col-span-2 text-center text-xs text-[#e6e4df]/70">
-                フォームが利用できない場合： <a className="underline" href="mailto:islandmakana@gmail.com">islandmakana@gmail.com</a>
-              </p>
               <div className="md:col-span-2 flex flex-col items-center gap-3 pt-3">
                 {siteKey && !verificationError && (!verificationReady || !token) && !isSubmitting && (
                   <p role="status" className="text-xs text-[#e6e4df]/70">送信の確認を行っています。</p>
