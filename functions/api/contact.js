@@ -1,4 +1,6 @@
 const MAX_BYTES = 32_768;
+const DELIVERY_POST_TIMEOUT_MS = 25_000;
+const DELIVERY_RECEIPT_TIMEOUT_MS = 10_000;
 const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 function result(status, code, extraHeaders = {}) {
@@ -52,30 +54,44 @@ function googleWebAppUrl(value) {
 }
 
 async function submitToGoogle(upstream, payload, isReview = false) {
+  let stage = 'submit';
+  const unconfirmed = (reason) => {
+    // No visitor data, destination URLs or Google response bodies in logs.
+    if (!isReview) console.warn('contact_delivery_unconfirmed', { stage, reason });
+    return false;
+  };
   try {
-    // Google ContentService delivers JSON via a redirect. Follow it with GET
-    // so the original fields and shared secret are not resent.
+    // ContentService may put the receipt behind a one-time redirect. Fetch it
+    // with GET, never repeating the POST that can already have sent the mail.
     const upstreamResponse = await fetch(upstream, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       redirect: 'manual',
-      signal: AbortSignal.timeout(isReview ? 4_000 : 10_000),
+      signal: AbortSignal.timeout(isReview ? 4_000 : DELIVERY_POST_TIMEOUT_MS),
     });
     let receipt = upstreamResponse;
     if (receipt.status === 302 || receipt.status === 303) {
+      stage = 'redirect';
       const target = new URL(receipt.headers.get('Location') || '', upstream);
       if (target.origin !== 'https://script.googleusercontent.com' || target.username || target.password) {
-        return false;
+        return unconfirmed('unexpected_redirect');
       }
-      receipt = await fetch(target.href, { redirect: 'error', signal: AbortSignal.timeout(5_000) });
+      receipt = await fetch(target.href, {
+        method: 'GET',
+        redirect: 'error',
+        signal: AbortSignal.timeout(isReview ? 5_000 : DELIVERY_RECEIPT_TIMEOUT_MS),
+      });
     }
-    if (!receipt.ok) return false;
-    if (!isReview) return (await receipt.text()).trim() === 'Success';
+    if (!receipt.ok) return unconfirmed('upstream_status');
+    stage = 'receipt';
+    if (!isReview) {
+      return (await receipt.text()).trim() === 'Success' || unconfirmed('unexpected_receipt');
+    }
     const outcome = await receipt.json();
     return outcome?.success === true && outcome.route === 'review';
-  } catch {
-    return false;
+  } catch (error) {
+    return unconfirmed(error?.name === 'TimeoutError' ? 'timeout' : 'request_error');
   }
 }
 

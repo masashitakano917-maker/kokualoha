@@ -1,0 +1,57 @@
+.contact-success-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: clamp(1.5rem, 6vw, 2.75rem);
+  border: 1px solid #d4af3766;
+  border-radius: 1.5rem;
+  background: #131415;
+  color: #e6e4df;
+  text-align: center;
+  box-shadow: 0 1.25rem 4rem #0009;
+}
+
+.contact-success-dialog::backdrop { background: #070708c9; }
+
+.contact-success-dialog__icon {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  background: #d4af371f;
+  color: #f5d780;
+}
+
+.contact-success-dialog h3 {
+  font-size: clamp(1.15rem, 4.5vw, 1.55rem);
+  font-weight: 600;
+  line-height: 1.5;
+  color: #f5d780;
+}
+
+.contact-success-dialog p {
+  margin-top: .75rem;
+  font-size: .95rem;
+  line-height: 1.8;
+}
+
+.contact-success-dialog button {
+  min-height: 2.75rem;
+  margin-top: 1.5rem;
+  padding: .55rem 1.75rem;
+  border-radius: .625rem;
+  background-color: #d4af37;
+  color: #0b0b0c;
+  font-weight: 700;
+}
+
+.contact-success-dialog button:focus-visible {
+  outline: 2px solid #f5d780;
+  outline-offset: 4px;
+}

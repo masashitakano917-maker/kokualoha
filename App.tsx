@@ -2,6 +2,11 @@
 import { useState, useEffect, useRef } from 'react';
 import ContactVerification from './ContactVerification';
 import { ja as t } from './translations';
+import './contact-success.css';
+
+const CONTACT_REQUEST_TIMEOUT_MS = 55_000;
+const RECEIPT_UNCONFIRMED_MESSAGE =
+  '受付結果を確認できませんでした。お問い合わせが届いている場合もありますので、すぐに再送せず、自動返信メールをご確認ください。';
 
 
 const App: React.FC = () => {
@@ -15,6 +20,8 @@ const App: React.FC = () => {
   const [token, setToken] = useState('');
   const [resetCount, setResetCount] = useState(0);
   const sending = useRef(false);
+  const successDialog = useRef<HTMLDialogElement>(null);
+  const successHeading = useRef<HTMLHeadingElement>(null);
   const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 
   useEffect(() => {
@@ -24,6 +31,16 @@ const App: React.FC = () => {
     document.querySelectorAll('.fade-in-section').forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!isSubmitSuccess) return;
+    const dialog = successDialog.current;
+    if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
+      dialog.showModal();
+    } else if (!dialog?.open) {
+      successHeading.current?.focus({ preventScroll: true });
+    }
+  }, [isSubmitSuccess]);
 
   const handleContactSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -43,7 +60,7 @@ const App: React.FC = () => {
     setContactError('');
     const data = Object.fromEntries(new FormData(form));
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 25_000);
+    const timeout = window.setTimeout(() => controller.abort(), CONTACT_REQUEST_TIMEOUT_MS);
 
     try {
       const response = await fetch('/api/contact', {
@@ -58,8 +75,10 @@ const App: React.FC = () => {
           setContactError('送信時の確認が完了しませんでした。再度お試しください。');
         } else if (result.code === 'invalid_input') {
           setContactError('入力内容をご確認ください。');
+        } else if (result.code === 'unavailable') {
+          setContactError('現在フォームをご利用いただけません。時間をおいて再度お試しください。');
         } else {
-          setContactError('受付を確認できませんでした。しばらく待っても自動返信が届かない場合は、再度お試しください。');
+          setContactError(RECEIPT_UNCONFIRMED_MESSAGE);
         }
         return;
       }
@@ -67,7 +86,7 @@ const App: React.FC = () => {
       setManualConfirmed(false);
       setIsSubmitSuccess(true);
     } catch {
-      setContactError('受付を確認できませんでした。しばらく待っても自動返信が届かない場合は、再度お試しください。');
+      setContactError(RECEIPT_UNCONFIRMED_MESSAGE);
     } finally {
       window.clearTimeout(timeout);
       setToken('');
@@ -290,10 +309,9 @@ const App: React.FC = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <h3 className="text-2xl sm:text-3xl font-serif font-semibold mb-5 gold-text">お問い合わせありがとうございます</h3>
+              <h3 ref={successHeading} tabIndex={-1} className="text-2xl sm:text-3xl font-serif font-semibold mb-5 gold-text">お問い合わせありがとうございます</h3>
               <p className="text-[#e6e4df]/70 mb-10 leading-[1.9]">
-                内容を確認し、24時間以内に担当スタッフより折り返しご連絡させていただきます。<br className="hidden sm:block" />
-                自動返信メールが届いておりますので、あわせてご確認ください。
+                お問い合わせを受け付けました。内容を確認のうえ、担当スタッフよりご連絡いたします。
               </p>
               <button
                 onClick={() => {
@@ -345,6 +363,26 @@ const App: React.FC = () => {
             </form>
           )}
         </div>
+        <dialog
+          ref={successDialog}
+          className="contact-success-dialog"
+          aria-labelledby="contact-success-title"
+          aria-describedby="contact-success-description"
+          onClose={() => successHeading.current?.focus({ preventScroll: true })}
+        >
+          <span className="contact-success-dialog__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+          </span>
+          <h3 id="contact-success-title">お問い合わせありがとうございます</h3>
+          <p id="contact-success-description">
+            お問い合わせを受け付けました。自動返信メールもあわせてご確認ください。
+          </p>
+          <button type="button" className="gold-btn" autoFocus onClick={() => successDialog.current?.close()}>
+            閉じる
+          </button>
+        </dialog>
       </section>
 
       {/* Footer */}
